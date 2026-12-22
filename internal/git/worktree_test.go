@@ -678,3 +678,35 @@ func TestAddWorktree_RemoteOnlyBranchAmbiguous(t *testing.T) {
 		t.Errorf("upstream of develop = %q, want %q", got, "upstream/develop")
 	}
 }
+
+func TestAddWorktreeWithNewBranch_SlashBranchInitsOnlyBaseDir(t *testing.T) {
+	repo := testutil.NewTestRepo(t)
+	repo.CreateFile("README.md", "# Test")
+	repo.Commit("initial commit")
+
+	restore := repo.Chdir()
+	defer restore()
+
+	cfg, err := LoadConfig(t.Context())
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	baseDir, err := ExpandBaseDir(t.Context(), cfg.BaseDir)
+	if err != nil {
+		t.Fatalf("ExpandBaseDir failed: %v", err)
+	}
+
+	wtPath := filepath.Join(baseDir, "feat", "foo")
+	if err := AddWorktreeWithNewBranch(t.Context(), wtPath, "feat/foo", "", CopyOptions{}); err != nil {
+		t.Fatalf("AddWorktreeWithNewBranch failed: %v", err)
+	}
+
+	for _, name := range []string{".gitignore", "README.md"} {
+		if _, err := os.Stat(filepath.Join(baseDir, name)); err != nil {
+			t.Errorf("%s was not created in basedir: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(baseDir, "feat", name)); !os.IsNotExist(err) {
+			t.Errorf("%s should not be created in intermediate directory %q (err: %v)", name, filepath.Join(baseDir, "feat"), err)
+		}
+	}
+}

@@ -304,7 +304,7 @@ func prepareAdd(ctx context.Context, path string) (*addWorktreeContext, error) {
 	if err := os.MkdirAll(parentDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create parent directory: %w", err)
 	}
-	if err := initBaseDir(parentDir); err != nil {
+	if err := initBaseDirFor(ctx, parentDir); err != nil {
 		return nil, err
 	}
 
@@ -540,6 +540,28 @@ func initBaseDir(baseDir string) error {
 	return nil
 }
 
+// initBaseDirFor initializes the basedir that contains parentDir, the
+// directory a worktree is about to be created in. When parentDir lies below
+// the configured basedir (e.g. ".wt/feat" for the branch "feat/foo"), the
+// files are written to the basedir itself rather than to every intermediate
+// directory, since the basedir's .gitignore already covers its descendants.
+// Otherwise parentDir is treated as the basedir.
+func initBaseDirFor(ctx context.Context, parentDir string) error {
+	cfg, err := LoadConfig(ctx)
+	if err != nil {
+		return err
+	}
+	baseDir, err := ExpandBaseDir(ctx, cfg.BaseDir)
+	if err != nil {
+		return err
+	}
+	baseDir = filepath.Clean(baseDir)
+	if filepath.IsAbs(baseDir) && filepath.IsAbs(parentDir) && isStrictDescendant(filepath.Clean(parentDir), baseDir) {
+		return initBaseDir(baseDir)
+	}
+	return initBaseDir(parentDir)
+}
+
 // RunRemover executes a custom remover command to remove a worktree directory.
 // The worktree path is passed safely as a positional argument via sh -c.
 func RunRemover(ctx context.Context, remover string, wtPath string, dir string, w io.Writer) error {
@@ -590,7 +612,7 @@ func MoveWorktree(ctx context.Context, oldPath, newPath string, force bool) erro
 	if err := os.MkdirAll(parentDir, 0755); err != nil {
 		return fmt.Errorf("failed to create parent directory: %w", err)
 	}
-	if err := initBaseDir(parentDir); err != nil {
+	if err := initBaseDirFor(ctx, parentDir); err != nil {
 		return err
 	}
 
